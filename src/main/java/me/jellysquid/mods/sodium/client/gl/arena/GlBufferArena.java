@@ -9,6 +9,7 @@ import me.jellysquid.mods.sodium.client.gl.device.CommandList;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -277,14 +278,12 @@ public class GlBufferArena {
         List<PendingUpload> queue = stream.collect(Collectors.toCollection(LinkedList::new));
 
         // Try to upload all of the data into free segments first
-        this.tryUploads(commandList, queue);
+        long remainingBytes = this.tryUploads(commandList, queue);
 
         // If we weren't able to upload some buffers, they will have been left behind in the queue
         if (!queue.isEmpty()) {
             // Calculate the amount of memory needed for the remaining uploads
-            int remainingElements = (int)(queue.stream()
-                    .mapToLong(upload -> upload.getDataBuffer().getLength())
-                    .sum() / this.stride);
+            int remainingElements = (int)(remainingBytes / this.stride);
 
             // Ask the arena to grow to accommodate the remaining uploads
             // This will force a re-allocation and compaction, which will leave us a continuous free segment
@@ -303,9 +302,23 @@ public class GlBufferArena {
         return this.arenaBuffer != buffer;
     }
 
-    private void tryUploads(CommandList commandList, List<PendingUpload> queue) {
-        queue.removeIf(upload -> this.tryUpload(commandList, upload));
+    private long tryUploads(CommandList commandList, List<PendingUpload> queue) {
+        long remainingBytes = 0;
+        Iterator<PendingUpload> iterator = queue.iterator();
+
+        while (iterator.hasNext()) {
+            PendingUpload upload = iterator.next();
+
+            if (this.tryUpload(commandList, upload)) {
+                iterator.remove();
+            } else {
+                remainingBytes += upload.getDataBuffer().getLength();
+            }
+        }
+
         this.stagingBuffer.flush(commandList);
+
+        return remainingBytes;
     }
 
     private boolean tryUpload(CommandList commandList, PendingUpload upload) {
