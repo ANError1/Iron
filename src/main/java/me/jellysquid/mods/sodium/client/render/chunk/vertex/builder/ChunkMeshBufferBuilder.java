@@ -47,6 +47,9 @@ public class ChunkMeshBufferBuilder {
 
         if (requiredCapacity > this.capacity) {
             this.grow(requiredCapacity);
+        } else if (this.buffer == null) {
+            // Many mesh buffers are never used for a given render pass.
+            this.setBufferSize(this.capacity);
         }
 
         long ptr = MemoryUtil.memAddress(this.buffer, bytesForVertices(this.count));
@@ -90,8 +93,6 @@ public class ChunkMeshBufferBuilder {
         if(this.analyzer != null) {
             this.analyzer.clear();
         }
-
-        this.setBufferSize(this.initialCapacity);
     }
 
     @Nullable
@@ -105,6 +106,7 @@ public class ChunkMeshBufferBuilder {
         }
 
         this.buffer = null;
+        this.capacity = this.initialCapacity;
     }
 
     public boolean isEmpty() {
